@@ -23,12 +23,18 @@ case "$TRIPLE" in
     mkdir -p src-tauri/vcruntime
     sys32="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32"
     for dll in msvcp140.dll msvcp140_1.dll vcruntime140.dll vcruntime140_1.dll; do cp "$sys32/$dll" src-tauri/vcruntime/; done
+    # Whisper (whisper.cpp) in the voice helper: build its CPU code with AVX2/FMA (every x64 PC since ~2013) rather
+    # than the plain fallback, which is many times slower. Rebuilt each time so a cached build never keeps old flags.
+    export GGML_NATIVE=OFF GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON
+    cargo clean --release --manifest-path src-tauri/voice-win/Cargo.toml --target "$TRIPLE" -p whisper-rs-sys || true
     for h in voice hands; do
       cargo build --release --locked --manifest-path "src-tauri/$h-win/Cargo.toml" --target "$TRIPLE"
       cp "src-tauri/$h-win/target/$TRIPLE/release/jarvis-$h.exe" "src-tauri/binaries/jarvis-$h-$TRIPLE.exe"
     done ;;
   *-linux-*)
     mkdir -p src-tauri/binaries
+    export GGML_NATIVE=OFF GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON
+    cargo clean --release --manifest-path src-tauri/voice-win/Cargo.toml --target "$TRIPLE" -p whisper-rs-sys || true
     cargo build --release --locked --manifest-path src-tauri/voice-win/Cargo.toml --target "$TRIPLE"
     cp "src-tauri/voice-win/target/$TRIPLE/release/jarvis-voice" "src-tauri/binaries/jarvis-voice-$TRIPLE" ;;
 esac
