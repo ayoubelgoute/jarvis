@@ -1,5 +1,6 @@
-// The speech model for voice on Windows and Linux: NVIDIA Parakeet TDT 0.6B v3, int8 ONNX export (CC-BY-4.0,
-// huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx), pinned to one commit and checked by SHA-256.
+// The speech model for voice on Windows and Linux: OpenAI Whisper large-v3-turbo, q5_0 ggml for whisper.cpp
+// (MIT, huggingface.co/ggerganov/whisper.cpp), checked by SHA-256. Whisper reads ~100 languages, Arabic and
+// Moroccan Darija included (Parakeet, used before, only knew 25 European ones).
 // Downloaded once into the user's local app data; interrupted downloads resume where they stopped.
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
@@ -9,12 +10,10 @@ import { pipeline } from 'node:stream/promises';
 import { dataPaths } from './datadir.mjs';
 
 export const MODEL = {
-  id: 'parakeet-tdt-0.6b-v3-int8',
-  base: 'https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/',
+  id: 'whisper-large-v3-turbo-q5_0',
+  base: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/',
   files: [
-    { name: 'encoder-model.int8.onnx', size: 652183999, sha256: '6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09' },
-    { name: 'decoder_joint-model.int8.onnx', size: 18202004, sha256: 'eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70' },
-    { name: 'vocab.txt', size: 93939, sha256: 'd58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d' },
+    { name: 'ggml-large-v3-turbo-q5_0.bin', size: 574041195, sha256: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2' },
   ],
 };
 

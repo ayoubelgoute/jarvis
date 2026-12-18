@@ -1,7 +1,8 @@
 // Voice helper for Jarvis on Windows and Linux: the twin of voice/main.swift, with the same JSON lines in and out.
 // Watches the talk chord (GetAsyncKeyState on Windows, the X server on Linux X11 sessions; neither needs a
 // permission), records the default microphone and
-// transcribes on this PC with NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX via parakeet-rs). Parakeet isn't a
+// transcribes on this PC with OpenAI Whisper (large-v3-turbo, ggml via whisper-rs; stt.rs), which reads Arabic
+// and Darija too. Whisper isn't a
 // streaming model, so live text comes from re-reading the take about once a second.
 // Hold the chord = push-to-talk (release sends). Quick tap = hands-free (ends on a pause or another tap).
 // While the chord is held, moving the cursor round something circles it (ink.rs); the circled area goes out with
@@ -21,10 +22,11 @@
 mod audio;
 mod ink;
 mod keys;
+mod stt;
 mod wake;
 
 use audio::{MicError, Sink, Source};
-use parakeet_rs::{ExecutionConfig, ParakeetTDT, Transcriber};
+use stt::Asr;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -70,28 +72,19 @@ struct Job {
 }
 
 fn model_present(dir: &Path) -> bool {
-    dir.join("vocab.txt").is_file() && dir.join("encoder-model.int8.onnx").is_file() && dir.join("decoder_joint-model.int8.onnx").is_file()
+    stt::model_present(dir)
 }
 
-fn load_model(dir: &Path) -> Result<ParakeetTDT, String> {
-    // Half the cores: quick enough to read a minute of speech in a second or two, without starving the PC.
-    let threads = thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(2).clamp(1, 8);
-    let t0 = Instant::now();
-    let env = parakeet_rs::ort::init().with_name("jarvis-voice").build().map_err(|e| e.to_string())?;
-    let config = ExecutionConfig::new().with_environment(env).with_intra_threads(threads);
-    let mut asr = ParakeetTDT::from_pretrained(dir, Some(config)).map_err(|e| e.to_string())?;
-    // One short warm-up run, so the first real request doesn't pay for ONNX Runtime's setup.
-    let _ = asr.transcribe_samples(vec![0.0; RATE as usize / 2], RATE, 1, None);
-    log(&format!("model ready in {:.1}s ({threads} threads)", t0.elapsed().as_secs_f64()));
-    Ok(asr)
+fn load_model(dir: &Path) -> Result<Asr, String> {
+    Asr::load(dir)
 }
 
-fn transcribe(asr: &mut ParakeetTDT, audio: Vec<f32>) -> String {
+fn transcribe(asr: &mut Asr, audio: Vec<f32>) -> String {
     if audio.len() < RATE as usize / 5 {
         return String::new();
     }
-    match asr.transcribe_samples(audio, RATE, 1, None) {
-        Ok(r) => r.text.split_whitespace().collect::<Vec<_>>().join(" "),
+    match asr.transcribe(&audio) {
+        Ok(t) => t,
         Err(e) => {
             log(&format!("transcribe: {e}"));
             String::new()
@@ -844,6 +837,13 @@ impl Voice {
                     let mods: Vec<String> = msg.get("mods").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
                     self.set_chord(&mods);
                 }
+                // The panel's "Speak in" language ("auto" or a locale like "ar-SA"), used from the next read.
+                Some("lang") => {
+                    let id = msg.get("id").and_then(Value::as_str).unwrap_or("auto");
+                    stt::set_lang(id);
+                    log(&format!("speech language: {}", stt::whisper_lang(id)));
+                    emit(json!({ "type": "lang", "id": id, "engine": "whisper", "online": false }));
+                }
                 // Muting the speakers while listening is macOS-only for now.
                 _ => {}
             },
@@ -935,7 +935,7 @@ fn main() {
         let _ = stdin_tx.send(Ev::StdinClosed);
     });
 
-    emit(json!({ "type": "ready", "engine": "parakeet", "model": voice.engine.is_some() }));
+    emit(json!({ "type": "ready", "engine": "whisper", "model": voice.engine.is_some() }));
     loop {
         let quit = match rx.recv_timeout(Duration::from_millis(16)) {
             Ok(ev) => {
@@ -953,7 +953,7 @@ fn main() {
         }
         voice.tick();
     }
-    // Let the engine thread finish (a model still loading included) before exiting: tearing ONNX Runtime
+    // Let the engine thread finish (a model still loading included) before exiting: tearing the model
     // down under it crashes.
     drop(voice);
     if let Some(h) = engine_thread {
