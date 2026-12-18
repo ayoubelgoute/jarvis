@@ -97,7 +97,7 @@ const say = (text, mood) => (onboarding ? ob({ kind: 'say', text, mood }) : ui({
 const sayOut = say;
 
 const VERSION = process.env.JARVIS_VERSION || '0.0.0';
-const UPDATE_REPO = 'EricTechPro/jarvis';
+const UPDATE_REPO = 'ayoubelgoute/jarvis'; // this fork (Whisper voice): updates come from here, not upstream
 const HOME = os.homedir();
 // The default second brain's folder name, "<First> OS" (EricTech OS on Eric's Mac), read once.
 const BRAIN_NAME = brainName(accountNames({ user: (() => { try { return os.userInfo().username; } catch { return ''; } })() }));
